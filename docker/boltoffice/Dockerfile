@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 # Keep the original engine, entrypoint, user, healthcheck and capabilities.
 FROM collabora/code:26.04.5.2.1@sha256:c7415b963e32eb0986a562583f154d36d3d7a461e1ddfb660a95e87094328acb AS upstream
-FROM upstream AS branding
-USER root
+FROM ubuntu:24.04 AS branding
+COPY --from=upstream /usr/share/coolwsd/browser/dist/ /tmp/stock-dist/
 COPY docker/boltoffice/branding.css docker/boltoffice/branding.js /tmp/boltoffice/
 RUN set -eu; \
-    cd /usr/share/coolwsd/browser/dist; \
+    cd /tmp/stock-dist; \
     test -f branding.css; test -f branding.js; \
     mkdir -p /tmp/overlay; \
     for css in branding.css */branding.css; do \
