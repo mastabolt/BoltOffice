@@ -21,6 +21,7 @@ jobs:
       - name: Build pinned candidate
         run: |
           set -euo pipefail
+          docker pull collabora/code:26.04.5.2.1@sha256:c7415b963e32eb0986a562583f154d36d3d7a461e1ddfb660a95e87094328acb
           docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" -t boltoffice:test -f docker/boltoffice/Dockerfile .
           python3 - <<'PY'
           import json, subprocess
