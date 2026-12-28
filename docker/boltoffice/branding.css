@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * BoltOffice UI branding. Preserve upstream About, licenses, and Help.
+ * The pinned editor creates its external vendor logo under document-header.
+ */
+#document-header, #document-logo {
+  display: none !important;
+}
