@@ -1,0 +1,58 @@
+name: BoltOffice branding candidate
+on:
+  push:
+    branches: [boltoffice-26.04.5]
+    paths:
+      - 'docker/boltoffice/**'
+      - '.github/workflows/boltoffice-branding-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'mastabolt/BoltOffice'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: docker/boltoffice
+          sparse-checkout-cone-mode: true
+      - name: Build pinned candidate
+        run: |
+          set -euo pipefail
+          docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" -t boltoffice:test -f docker/boltoffice/Dockerfile .
+          python3 - <<'PY'
+          import json, subprocess
+          def inspect(image):
+              return json.loads(subprocess.check_output(['docker','image','inspect',image]))[0]['Config']
+          a=inspect('collabora/code:26.04.5.2.1@sha256:c7415b963e32eb0986a562583f154d36d3d7a461e1ddfb660a95e87094328acb')
+          b=inspect('boltoffice:test')
+          for k in ['User','Entrypoint','Cmd','Healthcheck','Env','ExposedPorts','WorkingDir']:
+              assert a.get(k)==b.get(k), f'Unexpected runtime contract change: {k}'
+          print('Base runtime contract preserved')
+          PY
+      - name: Smoke test isolated editor and branding delivery
+        run: |
+          set -euo pipefail
+          trap 'docker logs boltoffice-test 2>&1 | tail -50; docker rm -f boltoffice-test >/dev/null' EXIT
+          docker run -d --name boltoffice-test -p 127.0.0.1:9980:9980 -e 'extra_params=--o:ssl.enable=false --o:ssl.termination=false --o:welcome.enable=false' boltoffice:test
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:9980/hosting/discovery > /tmp/discovery.xml; then break; fi
+            sleep 2
+          done
+          python3 - <<'PY'
+          import re,xml.etree.ElementTree as E
+          root=E.parse('/tmp/discovery.xml').getroot()
+          actions=[a for a in root.iter('action') if a.get('name')=='edit']
+          assert {'docx','xlsx'} <= {a.get('ext') for a in actions}
+          hash_=re.search(r'/browser/([^/]+)/cool.html',actions[0].get('urlsrc')).group(1)
+          open('/tmp/editorhash','w').write(hash_)
+          PY
+          hash=$(cat /tmp/editorhash)
+          curl --compressed -fsS "http://127.0.0.1:9980/browser/$hash/branding.css" > /tmp/branding.css
+          curl --compressed -fsS "http://127.0.0.1:9980/browser/$hash/branding.js" > /tmp/branding.js
+          grep -F '#document-header, #document-logo' /tmp/branding.css
+          grep -F "window.logoURL = 'none'" /tmp/branding.js
+          node --check /tmp/branding.js
+          echo 'Candidate served expected branding assets. No production deployment or publication.'
